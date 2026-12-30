@@ -1,9 +1,18 @@
 /* eslint-disable */
 /**
  * Generated `api` utility.
- * Regenerated automatically when running `npx convex dev`.
+ *
+ * THIS CODE IS AUTOMATICALLY GENERATED.
+ *
+ * To regenerate, run `npx convex dev`.
+ * @module
  */
+
 import type * as http from "../http.js";
+import type * as lib_auth from "../lib/auth.js";
+import type * as lib_dates from "../lib/dates.js";
+import type * as lib_hmac from "../lib/hmac.js";
+import type * as lib_types from "../lib/types.js";
 import type * as n8n from "../n8n.js";
 import type * as requests from "../requests.js";
 import type * as tools from "../tools.js";
@@ -14,22 +23,43 @@ import type {
   FilterApi,
   FunctionReference,
 } from "convex/server";
-import { anyApi, componentsGeneric } from "convex/server";
 
-const fullApi: ApiFromModules<{
+declare const fullApi: ApiFromModules<{
   http: typeof http;
+  "lib/auth": typeof lib_auth;
+  "lib/dates": typeof lib_dates;
+  "lib/hmac": typeof lib_hmac;
+  "lib/types": typeof lib_types;
   n8n: typeof n8n;
   requests: typeof requests;
   tools: typeof tools;
   users: typeof users;
-}> = anyApi as any;
+}>;
 
+/**
+ * A utility for referencing Convex functions in your app's public API.
+ *
+ * Usage:
+ * ```js
+ * const myFunctionReference = api.myModule.myFunction;
+ * ```
+ */
 export declare const api: FilterApi<
   typeof fullApi,
   FunctionReference<any, "public">
 >;
+
+/**
+ * A utility for referencing Convex functions in your app's internal API.
+ *
+ * Usage:
+ * ```js
+ * const myFunctionReference = internal.myModule.myFunction;
+ * ```
+ */
 export declare const internal: FilterApi<
   typeof fullApi,
   FunctionReference<any, "internal">
 >;
-export declare const components: ReturnType<typeof componentsGeneric>;
+
+export declare const components: {};
