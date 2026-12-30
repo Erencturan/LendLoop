@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+.pnp/
+.pnp.js
+
+# Next.js
+.next/
+out/
+build/
+
+# Environment variables (NEVER commit secrets)
+.env*
+!.env.example
+
+# Convex local state
+.convex/
+
+# n8n local data / volumes
+n8n-data/
+.n8n/
+
+# Testing & coverage
+coverage/
+
+# Logs & OS files
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+.DS_Store
+*.tsbuildinfo
+tsconfig.tsbuildinfo
+next-env.d.ts

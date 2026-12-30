@@ -1,0 +1,235 @@
+{
+  "name": "LendLoop — 02 Overdue Reminders",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "lendloop-error-workflow"
+  },
+  "nodes": [
+    {
+      "id": "daily-schedule",
+      "name": "Daily Schedule (09:00 UTC)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        200,
+        300
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "sign-get",
+      "name": "Sign Overdue Loans Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\n\nconst secret = process.env.N8N_SHARED_SECRET || '';\nif (!secret) {\n  throw new Error('N8N_SHARED_SECRET environment variable is required');\n}\n\nconst timestamp = String(Math.floor(Date.now() / 1000));\nconst digest = crypto\n  .createHmac('sha256', secret)\n  .update(`${timestamp}.`)\n  .digest('hex');\n\nreturn [{\n  json: {\n    timestamp,\n    signature: `sha256=${digest}`,\n    todayIso: new Date().toISOString().slice(0, 10),\n  },\n}];"
+      }
+    },
+    {
+      "id": "fetch-overdue",
+      "name": "Fetch Overdue Loans from Convex",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        680,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "parameters": {
+        "method": "GET",
+        "url": "={{ ($env.CONVEX_SITE_URL || '').replace(/\\/+$/, '') + '/api/n8n/overdue-loans' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-LendLoop-Timestamp",
+              "value": "={{ $json.timestamp }}"
+            },
+            {
+              "name": "X-LendLoop-Signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000
+        }
+      }
+    },
+    {
+      "id": "split-loans",
+      "name": "Split Overdue Loans",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        920,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const response = $input.first().json;\nconst loans = Array.isArray(response.loans) ? response.loans : [];\nconst todayIso = new Date().toISOString().slice(0, 10);\n\nreturn loans.map((loan) => ({\n  json: {\n    loanId: loan.loanId,\n    toolName: loan.toolName,\n    borrowerName: loan.borrowerName,\n    borrowerEmail: loan.borrowerEmail,\n    dueDate: loan.dueDate,\n    daysOverdue: loan.daysOverdue,\n    idempotencyKey: `overdue-reminder:${loan.loanId}:${todayIso}`,\n    reminderPayload: {\n      kind: 'overdue_reminder',\n      loanId: loan.loanId,\n      to: loan.borrowerEmail,\n      recipientName: loan.borrowerName,\n      subject: `Friendly reminder: \"${loan.toolName}\" is overdue`,\n      message: `Hi ${loan.borrowerName}, \"${loan.toolName}\" was due on ${loan.dueDate} (${loan.daysOverdue} day(s) overdue). Please coordinate its return with your neighbor.`,\n      idempotencyKey: `overdue-reminder:${loan.loanId}:${todayIso}`,\n    },\n  },\n}));"
+      }
+    },
+    {
+      "id": "send-reminder",
+      "name": "Send Borrower Reminder",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1160,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.NOTIFICATION_WEBHOOK_URL || 'http://mock-notifier:4000/notify' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.reminderPayload) }}",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    },
+    {
+      "id": "sign-writeback",
+      "name": "Sign Reminder Write-back",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1400,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\n\nconst secret = process.env.N8N_SHARED_SECRET || '';\nif (!secret) {\n  throw new Error('N8N_SHARED_SECRET environment variable is required');\n}\n\nconst deliveryResults = $input.all();\nconst sourceItems = $('Split Overdue Loans').all();\n\nreturn deliveryResults.map((resultItem, idx) => {\n  const pairedIndex =\n    typeof resultItem.pairedItem?.item === 'number'\n      ? resultItem.pairedItem.item\n      : idx;\n  const source = sourceItems[pairedIndex] || sourceItems[idx];\n  const { loanId, idempotencyKey, toolName, daysOverdue } = source.json;\n\n  const hasError = Boolean(resultItem.json && resultItem.json.error);\n  const status = hasError ? 'failed' : 'sent';\n  const summary = hasError\n    ? `Overdue reminder delivery failed for ${toolName}`\n    : `Overdue reminder sent for ${toolName} (${daysOverdue}d overdue)`;\n\n  const writebackObj = {\n    loanId,\n    idempotencyKey,\n    status,\n    channel: 'n8n',\n    summary,\n  };\n  const rawBody = JSON.stringify(writebackObj);\n  const timestamp = String(Math.floor(Date.now() / 1000));\n  const digest = crypto\n    .createHmac('sha256', secret)\n    .update(`${timestamp}.${rawBody}`)\n    .digest('hex');\n\n  return {\n    json: {\n      rawBody,\n      timestamp,\n      signature: `sha256=${digest}`,\n      status,\n    },\n  };\n});"
+      }
+    },
+    {
+      "id": "record-status",
+      "name": "Record Reminder Status in Convex",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1640,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.CONVEX_SITE_URL || '').replace(/\\/+$/, '') + '/api/n8n/reminder-status' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-LendLoop-Timestamp",
+              "value": "={{ $json.timestamp }}"
+            },
+            {
+              "name": "X-LendLoop-Signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.rawBody }}",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Daily Schedule (09:00 UTC)": {
+      "main": [
+        [
+          {
+            "node": "Sign Overdue Loans Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign Overdue Loans Request": {
+      "main": [
+        [
+          {
+            "node": "Fetch Overdue Loans from Convex",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Overdue Loans from Convex": {
+      "main": [
+        [
+          {
+            "node": "Split Overdue Loans",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Overdue Loans": {
+      "main": [
+        [
+          {
+            "node": "Send Borrower Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Borrower Reminder": {
+      "main": [
+        [
+          {
+            "node": "Sign Reminder Write-back",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign Reminder Write-back": {
+      "main": [
+        [
+          {
+            "node": "Record Reminder Status in Convex",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

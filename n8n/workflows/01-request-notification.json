@@ -1,0 +1,273 @@
+{
+  "name": "LendLoop — 01 Request Notification",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "lendloop-error-workflow"
+  },
+  "nodes": [
+    {
+      "id": "webhook-trigger",
+      "name": "Webhook (Convex Request Event)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        200,
+        300
+      ],
+      "webhookId": "lendloop-request-notification",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lendloop-request-notification",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      }
+    },
+    {
+      "id": "verify-hmac",
+      "name": "Verify HMAC-SHA256 Signature",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\n\nconst secret = process.env.N8N_SHARED_SECRET || '';\nif (!secret) {\n  return [{ json: { valid: false, reason: 'N8N_SHARED_SECRET not configured' } }];\n}\n\nconst item = $input.first();\nconst headers = item.json.headers || {};\nconst normalizedHeaders = {};\nfor (const [k, v] of Object.entries(headers)) {\n  normalizedHeaders[k.toLowerCase()] = Array.isArray(v) ? v[0] : String(v);\n}\n\nconst timestamp = (normalizedHeaders['x-lendloop-timestamp'] || '').trim();\nconst signature = (normalizedHeaders['x-lendloop-signature'] || '').trim();\n\nif (!timestamp || !signature) {\n  return [{ json: { valid: false, reason: 'Missing HMAC headers' } }];\n}\n\nif (!/^\\d+$/.test(timestamp)) {\n  return [{ json: { valid: false, reason: 'Invalid timestamp format' } }];\n}\n\nconst nowSeconds = Math.floor(Date.now() / 1000);\nconst tsSeconds = Number(timestamp);\nif (Math.abs(nowSeconds - tsSeconds) > 300) {\n  return [{ json: { valid: false, reason: 'Timestamp outside +/-5 min replay window' } }];\n}\n\nif (!signature.startsWith('sha256=')) {\n  return [{ json: { valid: false, reason: 'Unsupported signature format' } }];\n}\n\nconst providedHex = signature.slice('sha256='.length);\nif (!/^[0-9a-fA-F]{64}$/.test(providedHex)) {\n  return [{ json: { valid: false, reason: 'Malformed signature digest' } }];\n}\n\n// Read exact raw request bytes: n8n webhook v2 with rawBody:true stores bytes in item.binary.data.\n// Fail closed if raw body bytes/string are missing (NEVER re-serialize item.json.body).\nlet rawBody = null;\nif (item.binary && item.binary.data) {\n  const buf = await this.helpers.getBinaryDataBuffer(0, 'data');\n  rawBody = buf.toString('utf8');\n} else if (typeof item.json.rawBody === 'string') {\n  rawBody = item.json.rawBody;\n}\n\nif (rawBody === null || rawBody.length === 0) {\n  return [{ json: { valid: false, reason: 'Missing raw request body' } }];\n}\n\nconst expectedHex = crypto\n  .createHmac('sha256', secret)\n  .update(`${timestamp}.${rawBody}`)\n  .digest('hex');\n\nconst expectedBuf = Buffer.from(expectedHex, 'hex');\nconst providedBuf = Buffer.from(providedHex, 'hex');\n\nif (expectedBuf.length !== providedBuf.length || !crypto.timingSafeEqual(expectedBuf, providedBuf)) {\n  return [{ json: { valid: false, reason: 'Signature mismatch' } }];\n}\n\nlet payload;\ntry {\n  payload = JSON.parse(rawBody);\n} catch {\n  return [{ json: { valid: false, reason: 'Invalid JSON payload' } }];\n}\n\n// Replay / retry deduplication on eventId using workflow static data (15-minute TTL).\nconst DEDUPE_TTL_MS = 15 * 60 * 1000;\nconst nowMs = Date.now();\nconst staticData = this.getWorkflowStaticData('global');\nif (!staticData.seenEvents || typeof staticData.seenEvents !== 'object') {\n  staticData.seenEvents = {};\n}\nfor (const [id, seenAt] of Object.entries(staticData.seenEvents)) {\n  if (typeof seenAt !== 'number' || nowMs - seenAt > DEDUPE_TTL_MS) {\n    delete staticData.seenEvents[id];\n  }\n}\n\nconst eventId =\n  (typeof payload.eventId === 'string' && payload.eventId.trim()) ||\n  (normalizedHeaders['x-lendloop-event-id'] || '').trim();\n\nif (eventId) {\n  if (staticData.seenEvents[eventId]) {\n    return [{ json: { valid: true, deduplicated: true, eventId } }];\n  }\n  staticData.seenEvents[eventId] = nowMs;\n}\n\nreturn [{ json: { valid: true, deduplicated: false, eventId, payload } }];"
+      }
+    },
+    {
+      "id": "check-valid",
+      "name": "Signature Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        680,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "sig-valid-cond",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "respond-401",
+      "name": "Respond 401 Unauthorized",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        920,
+        460
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ error: 'Unauthorized', reason: $json.reason }) }}",
+        "options": {
+          "responseCode": 401
+        }
+      }
+    },
+    {
+      "id": "check-dedupe",
+      "name": "Already Processed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        920,
+        200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "dedupe-cond",
+              "leftValue": "={{ $json.deduplicated }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "respond-deduped",
+      "name": "Respond 200 Deduplicated",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1160,
+        80
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, deduplicated: true, eventId: $json.eventId }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "format-notification",
+      "name": "Format Minimized Notification",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1160,
+        260
+      ],
+      "parameters": {
+        "jsCode": "const p = $input.first().json.payload;\nconst subjectMap = {\n  request_created: `New borrow request for ${p.toolName}`,\n  request_approved: `Your borrow request for ${p.toolName} was approved`,\n  request_declined: `Your borrow request for ${p.toolName} was declined`,\n  loan_returned: `${p.toolName} has been marked as returned`,\n};\n\nreturn [{\n  json: {\n    kind: 'request_notification',\n    eventId: p.eventId,\n    eventType: p.eventType,\n    loanId: p.loanId,\n    to: p.recipientEmail,\n    recipientName: p.recipientName,\n    subject: subjectMap[p.eventType] || `LendLoop update for ${p.toolName}`,\n    message: `Hi ${p.recipientName}, status for \"${p.toolName}\" (${p.startDate} to ${p.endDate}) is now: ${p.status}.`,\n    occurredAt: p.occurredAt,\n  },\n}];"
+      }
+    },
+    {
+      "id": "send-notification",
+      "name": "Send Notification",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1400,
+        260
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.NOTIFICATION_WEBHOOK_URL || 'http://mock-notifier:4000/notify' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    },
+    {
+      "id": "respond-200",
+      "name": "Respond 200 OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1640,
+        260
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, delivered: true }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook (Convex Request Event)": {
+      "main": [
+        [
+          {
+            "node": "Verify HMAC-SHA256 Signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify HMAC-SHA256 Signature": {
+      "main": [
+        [
+          {
+            "node": "Signature Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Signature Valid?": {
+      "main": [
+        [
+          {
+            "node": "Already Processed?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 401 Unauthorized",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Already Processed?": {
+      "main": [
+        [
+          {
+            "node": "Respond 200 Deduplicated",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format Minimized Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Minimized Notification": {
+      "main": [
+        [
+          {
+            "node": "Send Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Notification": {
+      "main": [
+        [
+          {
+            "node": "Respond 200 OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

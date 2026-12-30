@@ -1,0 +1,81 @@
+{
+  "id": "lendloop-error-workflow",
+  "name": "LendLoop — 03 Error Workflow",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "id": "error-trigger",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "sanitize-error",
+      "name": "Sanitize Error Metadata",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const err = $input.first().json || {};\nconst rawMessage = String(err.execution?.error?.message || err.message || 'Unknown workflow error');\n\n// Scrub signatures, bearer tokens, API keys, emails, and long secret-like strings.\nconst safeMessage = rawMessage\n  .replace(/sha256=[0-9a-fA-F]{16,}/g, 'sha256=[REDACTED]')\n  .replace(/Bearer\\s+[A-Za-z0-9._-]+/gi, 'Bearer [REDACTED]')\n  .replace(/\\b(?:sk|pk)_(?:live|test)_[A-Za-z0-9]+\\b/g, '[REDACTED_KEY]')\n  .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}/g, '[REDACTED_EMAIL]')\n  .replace(/(?<![A-Za-z0-9/+=_-])[A-Za-z0-9+/=_-]{32,}(?![A-Za-z0-9/+=_-])/g, '[REDACTED_SECRET]')\n  .slice(0, 400);\n\nreturn [{\n  json: {\n    kind: 'error_alert',\n    workflowName: err.workflow?.name || 'Unknown Workflow',\n    executionId: err.execution?.id || 'unknown',\n    failedNode: err.execution?.lastNodeExecuted || 'unknown',\n    errorMessage: safeMessage,\n    occurredAt: new Date().toISOString(),\n  },\n}];"
+      }
+    },
+    {
+      "id": "send-alert",
+      "name": "Send Error Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        740,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ERROR_ALERT_WEBHOOK_URL || 'http://mock-notifier:4000/alerts' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Sanitize Error Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sanitize Error Metadata": {
+      "main": [
+        [
+          {
+            "node": "Send Error Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
