@@ -1,14 +1,11 @@
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import type { NextFetchEvent, NextRequest } from "next/server";
+import { hasValidClerkServerConfig } from "@/lib/env";
 
 const isProtectedRoute = createRouteMatcher(["/dashboard(.*)"]);
 
-const hasClerkKeys = Boolean(
-  process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY &&
-    process.env.CLERK_SECRET_KEY &&
-    !process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY.includes("replace_me")
-);
+const hasClerkKeys = hasValidClerkServerConfig();
 
 const clerkHandler = clerkMiddleware(async (auth, req) => {
   if (isProtectedRoute(req)) {
@@ -18,6 +15,18 @@ const clerkHandler = clerkMiddleware(async (auth, req) => {
 
 export default function middleware(req: NextRequest, event: NextFetchEvent) {
   if (!hasClerkKeys) {
+    if (process.env.NODE_ENV === "production" && isProtectedRoute(req)) {
+      return NextResponse.json(
+        { error: "Authentication service not configured" },
+        {
+          status: 503,
+          headers: {
+            "cache-control": "no-store",
+            "x-content-type-options": "nosniff",
+          },
+        }
+      );
+    }
     return NextResponse.next();
   }
   return clerkHandler(req, event);

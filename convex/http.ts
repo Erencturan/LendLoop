@@ -18,6 +18,7 @@ function jsonResponse(body: unknown, status = 200): Response {
     headers: {
       "content-type": "application/json",
       "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
     },
   });
 }
@@ -92,18 +93,40 @@ http.route({
       );
     }
 
-    let parsed: Record<string, unknown>;
+    let rawParsed: unknown;
     try {
-      parsed = JSON.parse(rawBody) as Record<string, unknown>;
+      rawParsed = JSON.parse(rawBody);
     } catch {
       return jsonResponse({ error: "Invalid JSON payload" }, 400);
     }
 
+    if (!rawParsed || typeof rawParsed !== "object" || Array.isArray(rawParsed)) {
+      return jsonResponse(
+        { error: "Invalid JSON payload: expected a JSON object" },
+        400
+      );
+    }
+
+    const parsed = rawParsed as Record<string, unknown>;
     const loanId = parsed.loanId;
     const idempotencyKey = parsed.idempotencyKey;
     const status = parsed.status;
-    const channel = typeof parsed.channel === "string" ? parsed.channel : undefined;
-    const summary = typeof parsed.summary === "string" ? parsed.summary : undefined;
+
+    if (parsed.channel !== undefined && typeof parsed.channel !== "string") {
+      return jsonResponse(
+        { error: "Bad Request: channel must be a string when provided" },
+        400
+      );
+    }
+    if (parsed.summary !== undefined && typeof parsed.summary !== "string") {
+      return jsonResponse(
+        { error: "Bad Request: summary must be a string when provided" },
+        400
+      );
+    }
+
+    const channel = parsed.channel;
+    const summary = parsed.summary;
 
     if (
       typeof loanId !== "string" ||
@@ -132,7 +155,7 @@ http.route({
       return jsonResponse(result, 200);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Unable to record reminder";
-      const statusCode = message.includes("not found") ? 404 : 400;
+      const statusCode = message.toLowerCase().includes("not found") ? 404 : 400;
       return jsonResponse({ error: message }, statusCode);
     }
   }),
