@@ -121,6 +121,19 @@ export const sendRequestNotification = internalAction({
       return { skipped: true, reason: "n8n webhook environment variables not set" };
     }
 
+    let parsedWebhookUrl: URL;
+    try {
+      parsedWebhookUrl = new URL(webhookUrl);
+    } catch {
+      return { skipped: true, reason: "Invalid n8n webhook URL" };
+    }
+    if (
+      parsedWebhookUrl.protocol !== "https:" &&
+      parsedWebhookUrl.protocol !== "http:"
+    ) {
+      return { skipped: true, reason: "Unsupported n8n webhook URL protocol" };
+    }
+
     const context: {
       loanId: string;
       status: string;
@@ -157,7 +170,7 @@ export const sendRequestNotification = internalAction({
     const { timestamp, signature } = await signPayload(rawBody, sharedSecret);
 
     try {
-      const response = await fetch(webhookUrl, {
+      const response = await fetch(parsedWebhookUrl.toString(), {
         method: "POST",
         headers: {
           "content-type": "application/json",
@@ -166,6 +179,7 @@ export const sendRequestNotification = internalAction({
           [HMAC_EVENT_ID_HEADER]: eventId,
         },
         body: rawBody,
+        signal: AbortSignal.timeout(10_000),
       });
 
       if (!response.ok) {
