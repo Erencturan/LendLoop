@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Typecheck, lint, test & build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      # `next build` succeeds without .env.local; these non-secret placeholders
+      # only keep the build deterministic if a future dependency requires them.
+      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_ci_placeholder
+      NEXT_PUBLIC_CONVEX_URL: https://placeholder.convex.cloud
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+  docker:
+    name: Docker Compose & image builds
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Dummy values so Compose can interpolate required (`:?`) variables.
+      N8N_ENCRYPTION_KEY: ci-dummy-encryption-key
+      N8N_SHARED_SECRET: ci-dummy-shared-secret
+      CONVEX_SITE_URL: https://placeholder.convex.site
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate docker-compose.yml
+        run: docker compose config -q
+
+      - name: Build mock-notifier image
+        run: docker build -t lendloop-mock-notifier:ci ./services/mock-notifier
+
+      - name: Build Next.js production image
+        run: docker build -t lendloop-web:ci .

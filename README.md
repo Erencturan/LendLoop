@@ -119,8 +119,8 @@ Open `http://localhost:3000`.
 | --- | --- | --- |
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Next.js (`.env.local`) | Clerk frontend auth |
 | `CLERK_SECRET_KEY` | Next.js (`.env.local`) | Clerk middleware verification |
-| `NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL` | Next.js (`.env.local`) | Post-sign-in redirect (Clerk v6) |
-| `NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL` | Next.js (`.env.local`) | Post-sign-up redirect (Clerk v6) |
+| `NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL` | Next.js (`.env.local`) | Post-sign-in redirect (Clerk Core 3 / `@clerk/nextjs` v7) |
+| `NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL` | Next.js (`.env.local`) | Post-sign-up redirect (Clerk Core 3 / `@clerk/nextjs` v7) |
 | `CLERK_JWT_ISSUER_DOMAIN` | Convex Dashboard | Verifies Clerk JWT tokens in Convex |
 | `NEXT_PUBLIC_CONVEX_URL` | Next.js (`.env.local`) | Convex realtime client URL |
 | `CONVEX_SITE_URL` | n8n (`.env`) | Base URL for Convex HTTP Actions (`/api/n8n/*`) |
@@ -144,6 +144,45 @@ npm run lint        # ESLint
 npm test            # Vitest suite (RBAC, loan lifecycle, HMAC, HTTP endpoints, n8n workflows, mock-notifier, docker-compose)
 npm run build       # Production Next.js build
 ```
+
+---
+
+## Continuous Integration
+
+GitHub Actions workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push to `main` and on every pull request targeting `main`:
+
+- **`checks` job:** Node.js 22 with npm cache → `npm ci` → `npm run typecheck` → `npm run lint` → `npm test` → `npm run build`. The build does not need `.env.local`; non-secret `NEXT_PUBLIC_*` placeholders are set only to keep it deterministic.
+- **`docker` job:** validates `docker-compose.yml` with `docker compose config -q` (dummy values for the required n8n variables), then builds the `mock-notifier` image and the production Next.js image from the root `Dockerfile`.
+
+The workflow uses least-privilege `permissions: contents: read`, and a `concurrency` group cancels superseded runs on the same ref.
+
+---
+
+## Production Docker Image (Next.js)
+
+The root [`Dockerfile`](Dockerfile) is a multi-stage `node:22-alpine` build:
+
+1. **`deps`** — `npm ci` (full install for building).
+2. **`builder`** — `npm run build` with `NEXT_TELEMETRY_DISABLED=1`. `NEXT_PUBLIC_*` values are inlined into the client bundle at build time, so pass them as build args.
+3. **`prod-deps`** — `npm ci --omit=dev`, plus the `typescript` package copied from the builder (required at runtime because `next start` loads `next.config.ts`).
+4. **`runner`** — runs as the non-root `nextjs` user, `NODE_ENV=production`, listens on `0.0.0.0:3000`, and has a `HEALTHCHECK` against `/`.
+
+Build and run:
+
+```bash
+docker build \
+  --build-arg NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_live_xxx \
+  --build-arg NEXT_PUBLIC_CONVEX_URL=https://<deployment>.convex.cloud \
+  -t lendloop-web .
+
+docker run -d --name lendloop-web -p 3000:3000 \
+  -e CLERK_SECRET_KEY=sk_live_xxx \
+  lendloop-web
+```
+
+Optional build args: `NEXT_PUBLIC_CLERK_SIGN_IN_URL`, `NEXT_PUBLIC_CLERK_SIGN_UP_URL`, `NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL`, `NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL` (default to the routes in `.env.example`). Runtime secrets are passed with `-e` / `--env-file` and are never baked into the image; the root `.dockerignore` excludes `.env*`, `node_modules`, `.next`, tests, and the n8n/mock-notifier sources.
+
+The `docker-compose.yml` stack (n8n + mock-notifier) additionally uses `restart: unless-stopped`, `init: true`, `no-new-privileges`, dropped Linux capabilities on the mock notifier, and `json-file` log rotation (`max-size: 10m`, `max-file: 3`).
 
 ---
 
