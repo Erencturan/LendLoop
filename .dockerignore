@@ -1,0 +1,29 @@
+# VCS & CI
+.git
+.gitignore
+.github
+
+# Dependencies & build output (reinstalled/rebuilt inside the image)
+node_modules
+.next
+out
+build
+coverage
+*.tsbuildinfo
+
+# Secrets / local env (never bake into the image)
+.env
+.env.*
+
+# Not needed by the Next.js app image
+n8n
+n8n-data
+.n8n
+services
+tests
+Dockerfile
+.dockerignore
+docker-compose.yml
+*.md
+.DS_Store
+npm-debug.log*

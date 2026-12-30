@@ -1,3 +1,10 @@
+# Shared logging policy: cap container log growth so json-file logs cannot fill the disk.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   mock-notifier:
     build:
@@ -5,10 +12,16 @@ services:
       dockerfile: Dockerfile
     container_name: lendloop-mock-notifier
     restart: unless-stopped
+    init: true
     ports:
       - "127.0.0.1:4000:4000"
     networks:
       - lendloop
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging: *default-logging
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000/health"]
       interval: 15s
@@ -20,6 +33,7 @@ services:
     image: docker.n8n.io/n8nio/n8n:1.82.3
     container_name: lendloop-n8n
     restart: unless-stopped
+    init: true
     depends_on:
       mock-notifier:
         condition: service_healthy
@@ -27,6 +41,9 @@ services:
       - "127.0.0.1:${N8N_PORT:-5678}:5678"
     networks:
       - lendloop
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
     environment:
       - N8N_HOST=${N8N_HOST:-localhost}
       - N8N_PORT=5678
