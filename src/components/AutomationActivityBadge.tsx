@@ -23,11 +23,11 @@ export function AutomationActivityBadge({
   }
 
   return (
-    <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-      <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+    <div className="mt-5 border-t border-line pt-4">
+      <p className="text-xs font-semibold text-ink">
         Automation Activity
       </p>
-      <ul className="mt-1.5 space-y-1">
+      <ul className="mt-2 space-y-1.5">
         {events.map((ev) => {
           const isFailed = ev.status === "failed" || ev.eventType === "automation_failed";
           const isReminder = ev.eventType === "overdue_reminder_sent";
@@ -40,20 +40,20 @@ export function AutomationActivityBadge({
           return (
             <li
               key={ev._id}
-              className="flex items-center gap-2 text-xs text-slate-600"
+              className="flex flex-wrap items-center gap-2 text-xs text-muted"
             >
               {isFailed ? (
-                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-500" />
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#b3261e]" />
               ) : isReminder ? (
-                <Clock className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                <Clock className="h-3.5 w-3.5 shrink-0 text-[#b45309]" />
               ) : (
-                <Bell className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                <Bell className="h-3.5 w-3.5 shrink-0 text-[#717171]" />
               )}
-              <span className="font-medium text-slate-700">
+              <span className="font-medium text-ink">
                 {labelPrefix} {formatRelativeTime(ev.createdAt)}
               </span>
-              <span className="text-slate-400">·</span>
-              <span className="truncate text-slate-500">{ev.summary}</span>
+              <span className="text-[#b0b0b0]">·</span>
+              <span className="min-w-0 break-words text-muted">{ev.summary}</span>
             </li>
           );
         })}

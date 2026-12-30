@@ -1,36 +1,26 @@
 import { SignUp } from "@clerk/nextjs";
-import Link from "next/link";
+import { Brand, SetupScreen } from "@/components/Brand";
 import { isClerkConfigured } from "@/lib/env";
 
 export default function SignUpPage() {
   if (!isClerkConfigured()) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
-        <div className="max-w-md rounded-xl border border-slate-200 bg-white p-6 text-center shadow-xs">
-          <h1 className="text-lg font-semibold text-slate-900">
-            Clerk Not Configured
-          </h1>
-          <p className="mt-2 text-sm text-slate-600">
-            Add your Clerk keys to{" "}
-            <code className="rounded bg-slate-100 px-1 py-0.5 text-xs">
-              .env.local
-            </code>{" "}
-            to enable sign-up.
-          </p>
-          <Link
-            href="/"
-            className="mt-4 inline-block rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white"
-          >
-            Back to LendLoop
-          </Link>
-        </div>
-      </div>
+      <SetupScreen title="Clerk Not Configured">
+        Add your Clerk keys to <code>.env.local</code> to enable sign-up.
+      </SetupScreen>
     );
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12">
-      <SignUp fallbackRedirectUrl="/dashboard" />
+    <div className="flex min-h-screen flex-col bg-white">
+      <header className="site-header">
+        <div className="container-page flex h-[72px] items-center">
+          <Brand />
+        </div>
+      </header>
+      <main className="flex flex-1 items-center justify-center bg-surface px-4 py-12">
+        <SignUp fallbackRedirectUrl="/dashboard" />
+      </main>
     </div>
   );
 }

@@ -40,23 +40,23 @@ export const LOAN_STATUS_STYLES: Record<
 > = {
   pending: {
     label: "Pending",
-    className: "bg-amber-100 text-amber-800 border-amber-200",
+    className: "status-pending",
   },
   approved: {
     label: "Approved",
-    className: "bg-emerald-100 text-emerald-800 border-emerald-200",
+    className: "status-available",
   },
   declined: {
     label: "Declined",
-    className: "bg-rose-100 text-rose-800 border-rose-200",
+    className: "status-neutral",
   },
   returned: {
     label: "Returned",
-    className: "bg-slate-100 text-slate-700 border-slate-200",
+    className: "status-neutral",
   },
   cancelled: {
     label: "Cancelled",
-    className: "bg-zinc-100 text-zinc-600 border-zinc-200",
+    className: "status-neutral",
   },
 };
 
@@ -73,4 +73,21 @@ export function formatRelativeTime(timestampMs: number, nowMs = Date.now()): str
   }
   const diffDays = Math.floor(diffHours / 24);
   return `${diffDays} ${diffDays === 1 ? "day" : "days"} ago`;
+}
+
+function formatDay(value: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return value;
+  const date = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(date);
+}
+
+export function formatDateRange(start: string, end: string): string {
+  return `${formatDay(start)} – ${formatDay(end)}`;
 }

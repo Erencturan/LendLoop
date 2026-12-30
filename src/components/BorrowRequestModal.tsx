@@ -48,87 +48,69 @@ export function BorrowRequestModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-      <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-lg">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-lg font-semibold text-slate-900">
+    <div className="modal-backdrop">
+      <div className="modal-card" role="dialog" aria-modal="true" aria-labelledby="borrow-modal-title">
+        <div className="modal-header">
+          <div className="min-w-0">
+            <h2 id="borrow-modal-title" className="text-xl font-semibold text-ink">
               Request to Borrow
             </h2>
-            <p className="text-xs text-slate-500">{toolName}</p>
+            <p className="mt-1 text-sm break-words text-muted">{toolName}</p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-            aria-label="Close modal"
-          >
+          <button type="button" onClick={onClose} className="icon-close" aria-label="Close modal">
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-          <div className="grid grid-cols-2 gap-3">
+        <form onSubmit={handleSubmit} className="mt-6 space-y-5">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-medium text-slate-700">
-                Start Date
-              </label>
+              <label htmlFor="borrow-start" className="field-label">Start Date</label>
               <input
+                id="borrow-start"
                 type="date"
                 required
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                className="field"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700">
-                Return Date
-              </label>
+              <label htmlFor="borrow-end" className="field-label">Return Date</label>
               <input
+                id="borrow-end"
                 type="date"
                 required
                 min={startDate}
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                className="field"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-700">
-              Optional Note
-            </label>
+            <label htmlFor="borrow-note" className="field-label">Optional Note</label>
             <textarea
-              rows={2}
+              id="borrow-note"
+              rows={3}
               maxLength={300}
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder="e.g. Putting up bookshelves on Saturday morning"
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+              className="field resize-y"
             />
           </div>
 
           {error && (
-            <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">
-              {error}
-            </p>
+            <p role="alert" className="error-message">{error}</p>
           )}
 
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-            >
+          <div className="modal-footer">
+            <button type="button" onClick={onClose} className="btn-secondary px-5 py-3">
               Cancel
             </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
-            >
+            <button type="submit" disabled={submitting} className="btn-primary">
               {submitting ? "Sending..." : "Send Request"}
             </button>
           </div>

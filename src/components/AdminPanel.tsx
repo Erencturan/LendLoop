@@ -15,35 +15,35 @@ export function AdminPanel() {
   const removeTool = useMutation(api.tools.remove);
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       <section>
-        <h2 className="text-base font-semibold text-slate-900">
+        <h2 className="section-title">
           Trusted Lender Management
         </h2>
-        <p className="text-xs text-slate-500">
+        <p className="text-sm text-muted">
           Mark reliable neighbors as Trusted Lenders. Enforced server-side via
           Convex admin RBAC.
         </p>
-        <div className="mt-3 divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
+        <div className="panel mt-4 divide-y divide-line">
           {allUsers === undefined ? (
-            <p className="p-4 text-sm text-slate-500">Loading users...</p>
+            <p className="p-5 text-sm text-muted">Loading users...</p>
           ) : allUsers.length === 0 ? (
-            <p className="p-4 text-sm text-slate-500">No users yet.</p>
+            <p className="p-5 text-sm text-muted">No users yet.</p>
           ) : (
             allUsers.map((u) => (
               <div
                 key={u._id}
-                className="flex items-center justify-between px-4 py-3"
+                className="flex flex-wrap items-center justify-between gap-4 px-5 py-4"
               >
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-medium text-slate-900">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-semibold text-ink">
                     {u.name}
                   </span>
-                  <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">
+                  <span className="rounded-full bg-surface-strong px-2.5 py-0.5 text-xs text-muted capitalize">
                     {u.role}
                   </span>
                   {u.isTrustedLender && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">
+                    <span className="status status-available">
                       <Award className="h-3 w-3" />
                       Trusted Lender
                     </span>
@@ -57,7 +57,7 @@ export function AdminPanel() {
                       isTrustedLender: !u.isTrustedLender,
                     })
                   }
-                  className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  className="btn-secondary"
                 >
                   {u.isTrustedLender
                     ? "Revoke Trusted"
@@ -70,35 +70,35 @@ export function AdminPanel() {
       </section>
 
       <section>
-        <h2 className="text-base font-semibold text-slate-900">
+        <h2 className="section-title">
           All Listings (Moderation)
         </h2>
-        <div className="mt-3 divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
+        <div className="panel mt-4 divide-y divide-line">
           {allTools === undefined ? (
-            <p className="p-4 text-sm text-slate-500">Loading listings...</p>
+            <p className="p-5 text-sm text-muted">Loading listings...</p>
           ) : allTools.length === 0 ? (
-            <p className="p-4 text-sm text-slate-500">No listings.</p>
+            <p className="p-5 text-sm text-muted">No listings.</p>
           ) : (
             allTools.map((tool) => (
               <div
                 key={tool._id}
-                className="flex items-center justify-between px-4 py-3"
+                className="flex flex-wrap items-center justify-between gap-4 px-5 py-4"
               >
                 <div>
-                  <p className="text-sm font-medium text-slate-900">
+                  <p className="text-sm font-semibold text-ink">
                     {tool.name}{" "}
-                    <span className="text-xs font-normal text-slate-500">
+                    <span className="text-xs font-normal text-muted">
                       ({CATEGORY_LABELS[tool.category]})
                     </span>
                   </p>
-                  <p className="text-xs text-slate-500">
+                  <p className="mt-1 text-xs text-muted">
                     Owner: {tool.ownerName} · Status: {tool.availability}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => removeTool({ toolId: tool._id })}
-                  className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-100"
+                  className="btn-danger"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   Remove
@@ -110,14 +110,14 @@ export function AdminPanel() {
       </section>
 
       <section>
-        <h2 className="text-base font-semibold text-slate-900">
+        <h2 className="section-title">
           All Platform Loans
         </h2>
         <div className="mt-3 space-y-3">
           {allLoans === undefined ? (
-            <p className="text-sm text-slate-500">Loading loans...</p>
+            <p className="text-sm text-muted">Loading loans...</p>
           ) : allLoans.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">
+            <p className="empty-state">
               No loans recorded yet.
             </p>
           ) : (
@@ -126,20 +126,20 @@ export function AdminPanel() {
               return (
                 <div
                   key={loan._id}
-                  className="rounded-xl border border-slate-200 bg-white p-4"
+                  className="panel p-5"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <p className="font-medium text-slate-900">
+                      <p className="font-semibold text-ink">
                         {loan.toolName}
                       </p>
-                      <p className="text-xs text-slate-500">
+                      <p className="mt-1 text-xs text-muted">
                         Lender: {loan.ownerName} · Borrower: {loan.borrowerName}{" "}
                         · {loan.startDate} to {loan.endDate}
                       </p>
                     </div>
                     <span
-                      className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${badge.className}`}
+                      className={`status ${badge.className}`}
                     >
                       {badge.label}
                     </span>
