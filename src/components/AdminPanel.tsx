@@ -3,8 +3,11 @@
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import { Award, Trash2 } from "lucide-react";
+import type { Id } from "@convex/_generated/dataModel";
 import { CATEGORY_LABELS, LOAN_STATUS_STYLES } from "@/lib/constants";
+import { getErrorMessage } from "@/lib/dashboard-helpers";
 import { AutomationActivityBadge } from "./AutomationActivityBadge";
+import { useToast } from "./Toast";
 
 export function AdminPanel() {
   const allLoans = useQuery(api.requests.listAllAdmin);
@@ -13,6 +16,36 @@ export function AdminPanel() {
 
   const setTrustedLender = useMutation(api.users.setTrustedLender);
   const removeTool = useMutation(api.tools.remove);
+  const toast = useToast();
+
+  async function toggleTrusted(user: {
+    _id: Id<"users">;
+    name: string;
+    isTrustedLender: boolean;
+  }) {
+    try {
+      await setTrustedLender({
+        userId: user._id,
+        isTrustedLender: !user.isTrustedLender,
+      });
+      toast.success(
+        user.isTrustedLender
+          ? user.name + " is no longer a Trusted Lender"
+          : user.name + " is now a Trusted Lender"
+      );
+    } catch (err) {
+      toast.error("Couldn't update Trusted Lender: " + getErrorMessage(err, "please try again"));
+    }
+  }
+
+  async function moderateRemove(tool: { _id: Id<"tools">; name: string }) {
+    try {
+      await removeTool({ toolId: tool._id });
+      toast.success('Listing “' + tool.name + '” was removed');
+    } catch (err) {
+      toast.error("Couldn't remove listing: " + getErrorMessage(err, "please try again"));
+    }
+  }
 
   return (
     <div className="space-y-10">
@@ -51,12 +84,7 @@ export function AdminPanel() {
                 </div>
                 <button
                   type="button"
-                  onClick={() =>
-                    setTrustedLender({
-                      userId: u._id,
-                      isTrustedLender: !u.isTrustedLender,
-                    })
-                  }
+                  onClick={() => void toggleTrusted(u)}
                   className="btn-secondary"
                 >
                   {u.isTrustedLender
@@ -97,7 +125,7 @@ export function AdminPanel() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => removeTool({ toolId: tool._id })}
+                  onClick={() => void moderateRemove(tool)}
                   className="btn-danger"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
@@ -144,7 +172,7 @@ export function AdminPanel() {
                       {badge.label}
                     </span>
                   </div>
-                  <AutomationActivityBadge events={loan.automationEvents} />
+                  <AutomationActivityBadge loan={loan} events={loan.automationEvents} />
                 </div>
               );
             })
